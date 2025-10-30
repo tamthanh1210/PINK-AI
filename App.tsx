@@ -113,6 +113,11 @@ const App: React.FC = () => {
       setError('Vui lòng tải lên ít nhất một ảnh quần áo.');
       return;
     }
+    
+    if (!modelDescription.trim()) {
+      setError('Vui lòng nhập mô tả cho người mẫu và trang phục.');
+      return;
+    }
 
     setIsLoading(true);
     setError(null);

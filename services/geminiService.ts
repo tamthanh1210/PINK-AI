@@ -74,48 +74,62 @@ export const imageUrlToBase64 = async (url: string): Promise<{ base64: string, m
  * @returns A promise that resolves with the base64 string of the generated image.
  */
 export const generateTryOnImage = async (images: { base64: string; mimeType: string }[], prompt: string): Promise<string> => {
-  try {
-    const imageParts = images.map(image => ({
-      inlineData: {
-        data: image.base64,
-        mimeType: image.mimeType,
-      },
-    }));
+    try {
+        const imageParts = images.map(image => ({
+            inlineData: {
+                data: image.base64,
+                mimeType: image.mimeType,
+            },
+        }));
 
-    const response: GenerateContentResponse = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image',
-      contents: {
-        parts: [
-          ...imageParts,
-          {
-            text: prompt,
-          },
-        ],
-      },
-      config: {
-        responseModalities: [Modality.IMAGE],
-      },
-    });
-    
-    // Find the image part in the response
-    for (const part of response.candidates[0].content.parts) {
-      if (part.inlineData) {
-        const generatedBase64 = part.inlineData.data;
-        return `data:${part.inlineData.mimeType};base64,${generatedBase64}`;
-      }
+        const response: GenerateContentResponse = await ai.models.generateContent({
+            model: 'gemini-2.5-flash-image',
+            contents: {
+                parts: [
+                    ...imageParts,
+                    {
+                        text: prompt,
+                    },
+                ],
+            },
+            config: {
+                responseModalities: [Modality.IMAGE],
+            },
+        });
+
+        const candidate = response.candidates?.[0];
+
+        if (!candidate || !candidate.content?.parts?.length) {
+            if (response.promptFeedback?.blockReason) {
+                throw new Error(`Yêu cầu bị chặn vì lý do an toàn: ${response.promptFeedback.blockReason}. Vui lòng sửa lại mô tả.`);
+            }
+            throw new Error('AI không trả về kết quả hợp lệ. Vui lòng thử lại.');
+        }
+
+        // Find the image part in the response
+        for (const part of candidate.content.parts) {
+            if (part.inlineData) {
+                const generatedBase64 = part.inlineData.data;
+                return `data:${part.inlineData.mimeType};base64,${generatedBase64}`;
+            }
+        }
+
+        // If no image is found, check for text which might contain an error or explanation
+        for (const part of candidate.content.parts) {
+            if (part.text) {
+                throw new Error(`AI đã trả về văn bản thay vì ảnh: "${part.text}"`);
+            }
+        }
+
+        throw new Error('Không nhận được ảnh từ AI. Phản hồi không chứa dữ liệu ảnh.');
+
+    } catch (error) {
+        console.error("Lỗi khi gọi Gemini API:", error);
+        if (error instanceof Error) {
+            // Rethrow our specific error messages or any other error from the API call.
+            throw error;
+        }
+        // Fallback for non-Error exceptions
+        throw new Error('Đã xảy ra lỗi không xác định. Vui lòng thử lại.');
     }
-
-    // If no image is found, check for text which might contain an error or explanation
-    for (const part of response.candidates[0].content.parts) {
-      if (part.text) {
-        throw new Error(`AI did not return an image. Response: ${part.text}`);
-      }
-    }
-
-    throw new Error('Không nhận được ảnh từ AI. Phản hồi không chứa dữ liệu ảnh.');
-
-  } catch (error) {
-    console.error("Lỗi khi gọi Gemini API:", error);
-    throw new Error('Đã xảy ra sự cố khi tạo ảnh. Vui lòng kiểm tra lại thông tin và thử lại.');
-  }
 };

@@ -16,6 +16,16 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onImageUpload, onImageDelete,
   const inputRef = useRef<HTMLInputElement>(null);
   const errorTimeoutRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    // This effect handles the cleanup of the object URL.
+    // When the component unmounts, or when previewUrl changes,
+    // the cleanup function for the *previous* value of previewUrl will be called.
+    const currentUrl = previewUrl;
+    return () => {
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+    };
+  }, [previewUrl]);
+
   const clearError = useCallback(() => {
     if (errorTimeoutRef.current) {
       clearTimeout(errorTimeoutRef.current);
@@ -46,9 +56,6 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onImageUpload, onImageDelete,
       clearError();
       try {
         const { base64, mimeType } = await fileToBase64(files[0]);
-        if (previewUrl) {
-          URL.revokeObjectURL(previewUrl);
-        }
         setPreviewUrl(URL.createObjectURL(files[0]));
         onImageUpload(base64, mimeType);
       } catch (err) {
@@ -58,7 +65,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onImageUpload, onImageDelete,
         setIsProcessing(false);
       }
     }
-  }, [onImageUpload, previewUrl, clearError, showError]);
+  }, [onImageUpload, clearError, showError]);
 
   const handleDrag = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -80,9 +87,6 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onImageUpload, onImageDelete,
         const fetchRes = await fetch(`data:${mimeType};base64,${base64}`);
         const blob = await fetchRes.blob();
 
-        if (previewUrl) {
-            URL.revokeObjectURL(previewUrl);
-        }
         setPreviewUrl(URL.createObjectURL(blob));
         onImageUpload(base64, mimeType);
     } catch (err) {
@@ -91,7 +95,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onImageUpload, onImageDelete,
     } finally {
         setIsProcessing(false);
     }
-  }, [onImageUpload, previewUrl, clearError, showError]);
+  }, [onImageUpload, clearError, showError]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
     if (isProcessing || previewUrl) return;
@@ -111,9 +115,6 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ onImageUpload, onImageDelete,
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
     setPreviewUrl(null);
     clearError();
     if (inputRef.current) {
